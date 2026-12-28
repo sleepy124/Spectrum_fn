@@ -1,67 +1,37 @@
-name: Build GoldHEN PRX
+name: Unpack Spectrum Source
 
 on:
-  push:
-    branches: [ main ]
   workflow_dispatch:
 
-jobs:
-  build:
-    runs-on: ubuntu-latest
+permissions:
+  contents: write
 
+jobs:
+  unpack:
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      - name: Download and extract Spectrum source
+      - name: Download and extract zip
         run: |
           set -e
-          mkdir -p "$GITHUB_WORKSPACE/spectrum"
+          rm -rf /tmp/spec
+          mkdir -p /tmp/spec
           curl -fL "https://raw.githubusercontent.com/Sploit-arch/Spectrum-files-aka-epstien-files/refs/heads/main/fortnite%20beta%20spectrum%20source.zip" -o /tmp/spectrum.zip
-          unzip -q /tmp/spectrum.zip -d "$GITHUB_WORKSPACE/spectrum"
-          echo "--- extracted tree ---"
-          find "$GITHUB_WORKSPACE/spectrum" -maxdepth 4 -type f | head -120
+          unzip -q /tmp/spectrum.zip -d /tmp/spec
+          rm -rf spectrum-source
+          mkdir -p spectrum-source
+          cp -r /tmp/spec/. spectrum-source/
+          echo "=== TREE ==="
+          find spectrum-source -type f | sort | head -300
 
-      - name: Download OpenOrbis toolchain v0.5.4
+      - name: Commit extracted source
         run: |
           set -e
-          mkdir -p /opt/openorbis
-          curl -fL "https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain/releases/download/v0.5.4/toolchain-llvm-18.tar.gz" -o /tmp/toolchain.tar.gz
-          tar -xzf /tmp/toolchain.tar.gz -C /opt/openorbis
-          TC=$(find /opt/openorbis -maxdepth 3 -type d -name PS4Toolchain | head -n1)
-          echo "OO_PS4_TOOLCHAIN=$TC" >> $GITHUB_ENV
-          echo "PATH=$TC/bin:$TC/bin/linux:$PATH" >> $GITHUB_ENV
-          echo "--- toolchain bin ---"
-          ls -la "$TC/bin" || true
-          ls -la "$TC/bin/linux" || true
-
-      - name: Clone and build GoldHEN Plugin SDK
-        run: |
-          set -e
-          git clone --depth 1 https://github.com/GoldHEN/GoldHEN_Plugins_SDK.git "$GITHUB_WORKSPACE/goldhen"
-          echo "GOLDHEN_SDK=$GITHUB_WORKSPACE/goldhen" >> $GITHUB_ENV
-          cd "$GITHUB_WORKSPACE/goldhen"
-          make -j$(nproc) || true
-          ls -la libGoldHEN_Hook.a || true
-
-      - name: Build Spectrum PRX
-        run: |
-          set -e
-          cd "$GITHUB_WORKSPACE/spectrum"
-          ROOT=$(find . -maxdepth 4 -name Makefile -printf '%h\n' | head -n1)
-          echo "Build root: $ROOT"
-          cd "$ROOT"
-          make -j$(nproc) 2>&1 | tee /tmp/build.log
-
-      - name: Find PRX
-        run: |
-          set -e
-          PRX=$(find "$GITHUB_WORKSPACE/spectrum" -name '*.prx' | head -n1)
-          echo "PRX=$PRX"
-          echo "prx_path=$PRX" >> $GITHUB_ENV
-
-      - name: Upload artifact
-        if: env.prx_path != ''
-        uses: actions/upload-artifact@v4
-        with:
-          name: spectrum-fn-prx
-          path: ${{ env.prx_path }}
+          git config user.name  "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add spectrum-source
+          git diff --cached --quiet && echo "nothing to commit" || {
+            git commit -m "Add extracted Spectrum source"
+            git push
+          }
