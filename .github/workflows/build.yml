@@ -21,27 +21,40 @@ jobs:
           echo "--- extracted tree ---"
           find "$GITHUB_WORKSPACE/spectrum" -maxdepth 4 -type f | head -120
 
-      - name: Clone GoldHEN Plugin SDK
+      - name: Download OpenOrbis toolchain v0.5.4
         run: |
+          set -e
+          mkdir -p /opt/openorbis
+          curl -fL "https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain/releases/download/v0.5.4/toolchain-llvm-18.tar.gz" -o /tmp/toolchain.tar.gz
+          tar -xzf /tmp/toolchain.tar.gz -C /opt/openorbis
+          TC=$(find /opt/openorbis -maxdepth 3 -type d -name PS4Toolchain | head -n1)
+          echo "OO_PS4_TOOLCHAIN=$TC" >> $GITHUB_ENV
+          echo "PATH=$TC/bin:$TC/bin/linux:$PATH" >> $GITHUB_ENV
+          echo "--- toolchain bin ---"
+          ls -la "$TC/bin" || true
+          ls -la "$TC/bin/linux" || true
+
+      - name: Clone and build GoldHEN Plugin SDK
+        run: |
+          set -e
           git clone --depth 1 https://github.com/GoldHEN/GoldHEN_Plugins_SDK.git "$GITHUB_WORKSPACE/goldhen"
           echo "GOLDHEN_SDK=$GITHUB_WORKSPACE/goldhen" >> $GITHUB_ENV
+          cd "$GITHUB_WORKSPACE/goldhen"
+          make -j$(nproc) || true
+          ls -la libGoldHEN_Hook.a || true
 
-      - name: Run OpenOrbis toolchain + build Spectrum PRX
-        uses: OpenOrbis/toolchain-action@main
-        with:
-          version: latest
-          command: |
-            set -e
-            cd "$GITHUB_WORKSPACE/goldhen"
-            make -j$(nproc)
-            cd "$GITHUB_WORKSPACE/spectrum"
-            ROOT=$(find . -maxdepth 4 -name Makefile -printf '%h\n' | head -n1)
-            echo "Build root: $ROOT"
-            cd "$ROOT"
-            make -j$(nproc) 2>&1 | tee /tmp/build.log
+      - name: Build Spectrum PRX
+        run: |
+          set -e
+          cd "$GITHUB_WORKSPACE/spectrum"
+          ROOT=$(find . -maxdepth 4 -name Makefile -printf '%h\n' | head -n1)
+          echo "Build root: $ROOT"
+          cd "$ROOT"
+          make -j$(nproc) 2>&1 | tee /tmp/build.log
 
       - name: Find PRX
         run: |
+          set -e
           PRX=$(find "$GITHUB_WORKSPACE/spectrum" -name '*.prx' | head -n1)
           echo "PRX=$PRX"
           echo "prx_path=$PRX" >> $GITHUB_ENV
