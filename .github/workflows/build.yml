@@ -12,18 +12,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Download and extract zip
+      - name: Extract spectrum zip from repo
         run: |
           set -e
-          rm -rf /tmp/spec
-          mkdir -p /tmp/spec
-          curl -fL "https://raw.githubusercontent.com/Sploit-arch/Spectrum-files-aka-epstien-files/refs/heads/main/fortnite%20beta%20spectrum%20source.zip" -o /tmp/spectrum.zip
-          unzip -q /tmp/spectrum.zip -d /tmp/spec
+          ZIP="fortnite beta spectrum source.zip"
+          test -f "$ZIP" || { echo "zip not found in repo root"; ls -la; exit 1; }
           rm -rf spectrum-source
           mkdir -p spectrum-source
-          cp -r /tmp/spec/. spectrum-source/
+          unzip -q "$ZIP" -d spectrum-source
           echo "=== TREE ==="
-          find spectrum-source -type f | sort | head -300
+          find spectrum-source -type f | sort | head -400
+          echo "=== BUILD FILES ==="
+          find spectrum-source -type f \( -iname 'makefile' -o -iname 'CMakeLists.txt' -o -iname '*.mk' -o -iname '*.sln' -o -iname '*.vcxproj' \) -print
 
       - name: Commit extracted source
         run: |
